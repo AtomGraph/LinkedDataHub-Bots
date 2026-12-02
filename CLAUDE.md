@@ -136,6 +136,7 @@ uv run pytest
 - All RDF data uses schema.org vocabulary for interoperability
 - XHTML content is serialized using XML C14N 2.0 for compatibility with Apache Jena RDF validators
 - Empty XML elements require special handling due to RDFLib serialization bugs (still the case in rdflib 7.6; `add_xhtml_section()` in push_arxiv_to_linkeddatahub.py switches `rdflib.NORMALIZE_LITERALS` off around each block)
+- Each section is cleaned up by `src/ldh_bots/xsl/arxiv-to-xhtml.xsl` (XSLT 1.0, run by lxml) before C14N: LaTeXML's inline CSS goes from XHTML and MathML (it targets arXiv's stylesheet; its `\resizebox` boxes made tables overflow), SVG keeps its styles, and `visibility:hidden` / `list-style-type:none` become Bootstrap 2's `invisible` / `unstyled`. Figure URLs stay in Python: XSLT 1.0 has no `resolve-uri()` and lxml passes no node-set parameters
 - ArXiv serves HTML5 that is not well-formed XML: `extract_sections()` parses it with html5lib into XHTML-namespaced elements and takes top-level `<section id>`s only
 
 ### Certificate Authentication

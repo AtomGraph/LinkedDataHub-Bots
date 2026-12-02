@@ -10,6 +10,7 @@ import posixpath
 import sys
 import tempfile
 import urllib.parse
+from importlib.resources import files
 import urllib.request
 import urllib.error
 from datetime import datetime
@@ -134,18 +135,8 @@ def extract_sections(html_content: str) -> list[tuple[str, etree._Element, str]]
     return sections
 
 
-def unpin_latexml_transforms(section: etree._Element) -> None:
-    """Let a \\resizebox'd table or figure take its natural size.
-
-    LaTeXML renders \\resizebox as a ltx_transformed_outer box pinned to the scaled size (style="height:…")
-    around a ltx_transformed_inner span that scales its content (style="transform:… scale(…)"). The scaling
-    only works with arXiv's stylesheet, which makes the span inline-block: without it, as in LinkedDataHub,
-    the transform is ignored and the full-size content overflows the pinned box onto what follows. Dropping
-    both styles lets the box grow with its content.
-    """
-    for el in section.xpath('.//*[contains(concat(" ", @class, " "), " ltx_transformed_outer ") or '
-                            'contains(concat(" ", @class, " "), " ltx_transformed_inner ")]'):
-        el.attrib.pop("style", None)
+# LaTeXML's inline CSS goes from a section, its meaningful declarations as Bootstrap classes; see the stylesheet
+CLEAN_SECTION = etree.XSLT(etree.parse(str(files("ldh_bots") / "xsl" / "arxiv-to-xhtml.xsl")))
 
 
 def wrap_and_serialize_c14n(section: etree._Element) -> str:
@@ -163,13 +154,12 @@ def wrap_and_serialize_c14n(section: etree._Element) -> str:
     # Create wrapper div with XHTML as default namespace (not prefixed)
     wrapper = etree.Element(f"{{{XHTML_NS}}}div", nsmap={None: XHTML_NS})
 
-    # Deep copy the section
-    section_copy = deepcopy(section)
-    unpin_latexml_transforms(section_copy)
-    wrapper.append(section_copy)
+    # Deep copy the section and clean it up (arxiv-to-xhtml.xsl)
+    wrapper.append(deepcopy(section))
+    cleaned = CLEAN_SECTION(etree.ElementTree(wrapper)).getroot()
 
     # Use C14N 2.0 (required for RDF XMLLiterals)
-    c14n_xml = etree.canonicalize(wrapper, with_comments=False)
+    c14n_xml = etree.canonicalize(cleaned, with_comments=False)
 
     # Normalize Unicode to NFC form (canonical composition)
     c14n_xml = unicodedata.normalize('NFC', c14n_xml)
