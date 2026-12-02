@@ -134,6 +134,20 @@ def extract_sections(html_content: str) -> list[tuple[str, etree._Element, str]]
     return sections
 
 
+def unpin_latexml_transforms(section: etree._Element) -> None:
+    """Let a \\resizebox'd table or figure take its natural size.
+
+    LaTeXML renders \\resizebox as a ltx_transformed_outer box pinned to the scaled size (style="height:…")
+    around a ltx_transformed_inner span that scales its content (style="transform:… scale(…)"). The scaling
+    only works with arXiv's stylesheet, which makes the span inline-block: without it, as in LinkedDataHub,
+    the transform is ignored and the full-size content overflows the pinned box onto what follows. Dropping
+    both styles lets the box grow with its content.
+    """
+    for el in section.xpath('.//*[contains(concat(" ", @class, " "), " ltx_transformed_outer ") or '
+                            'contains(concat(" ", @class, " "), " ltx_transformed_inner ")]'):
+        el.attrib.pop("style", None)
+
+
 def wrap_and_serialize_c14n(section: etree._Element) -> str:
     """Wrap section in XHTML div and serialize as canonical XML.
 
@@ -151,6 +165,7 @@ def wrap_and_serialize_c14n(section: etree._Element) -> str:
 
     # Deep copy the section
     section_copy = deepcopy(section)
+    unpin_latexml_transforms(section_copy)
     wrapper.append(section_copy)
 
     # Use C14N 2.0 (required for RDF XMLLiterals)
