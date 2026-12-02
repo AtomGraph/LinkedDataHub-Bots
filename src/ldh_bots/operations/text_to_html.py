@@ -1,18 +1,14 @@
 """Convert plain text to HTML by wrapping paragraphs in <p> tags."""
 
 import logging
-from typing import Any, ClassVar
-from rdflib import Graph, Literal, Namespace, URIRef
+from typing import Any
+from rdflib import Graph, Literal, Namespace
 from rdflib.namespace import RDF
 from web_algebra.operation import Operation
 from web_algebra.mcp_tool import MCPTool
 from mcp import types
 
 logger = logging.getLogger(__name__)
-
-# Define Namespaces
-RDF_NS = Namespace("http://www.w3.org/1999/02/22-rdf-syntax-ns#")
-
 
 class TextToHTML(Operation, MCPTool):
     """
@@ -70,7 +66,7 @@ class TextToHTML(Operation, MCPTool):
         html = '\n'.join(paragraphs)
 
         # Return as RDF Literal with rdf:HTML datatype
-        return Literal(html, datatype=RDF_NS.HTML)
+        return Literal(html, datatype=RDF.HTML)
 
     def execute_json(self, arguments: dict, variable_stack: list = []) -> Literal:
         """JSON execution: process arguments and delegate to execute()"""

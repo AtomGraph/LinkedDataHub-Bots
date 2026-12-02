@@ -2,6 +2,7 @@ import urllib.request
 import urllib.parse
 import xml.etree.ElementTree as ET
 import logging
+import time
 from typing import Dict, Any, ClassVar
 from rdflib import Graph, Dataset, Literal, Namespace, BNode, URIRef
 from rdflib.namespace import RDF, XSD
@@ -20,10 +21,16 @@ ARXIV_NS = {"atom": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/sc
 class ArxivFeed(Operation, MCPTool):
     """
     Fetches research papers from ArXiv API and converts them to RDF using schema.org vocabulary.
+
+    Rate limiting: Implements 3 second delay between requests as per ArXiv API guidelines.
     """
 
     # ArXiv API endpoint
     API_ENDPOINT: ClassVar[str] = "https://export.arxiv.org/api/query"
+
+    # Rate limiting: track last request time (class variable shared across instances)
+    _last_request_time: ClassVar[float] = 0.0
+    _min_request_interval: ClassVar[float] = 3.0  # ArXiv requires at least 3 seconds between requests
 
     @classmethod
     def description(cls) -> str:
@@ -133,14 +140,41 @@ class ArxivFeed(Operation, MCPTool):
 
     def _fetch_data(self, query_url: str) -> str:
         """
-        Fetch data from ArXiv API
+        Fetch data from ArXiv API with rate limiting
+
+        Implements a 3-second delay between requests as per ArXiv API guidelines.
+        See: https://info.arxiv.org/help/api/user-manual.html#detailed-examples
 
         :param query_url: Full query URL
         :return: XML response as string
         """
+        # Rate limiting: ensure at least 3 seconds between requests
+        current_time = time.time()
+        time_since_last_request = current_time - ArxivFeed._last_request_time
+
+        if time_since_last_request < ArxivFeed._min_request_interval:
+            sleep_time = ArxivFeed._min_request_interval - time_since_last_request
+            logger.info("Rate limiting: waiting %.2f seconds before next request", sleep_time)
+            time.sleep(sleep_time)
+
+        # Make the request
         req = urllib.request.Request(query_url)
-        with urllib.request.urlopen(req) as response:
-            return response.read().decode('utf-8')
+        req.add_header('User-Agent', 'LinkedDataHub-Bots/1.0 (https://github.com/AtomGraph/LinkedDataHub-Bots)')
+
+        try:
+            with urllib.request.urlopen(req) as response:
+                result = response.read().decode('utf-8')
+                # Update last request time
+                ArxivFeed._last_request_time = time.time()
+                return result
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                logger.error("ArXiv API rate limit exceeded. Please wait before retrying.")
+                raise RuntimeError(
+                    "ArXiv API rate limit exceeded (HTTP 429). "
+                    "Try reducing --max-results or waiting a few minutes before retrying."
+                ) from e
+            raise
 
     def _to_graph(self, xml_data: str) -> Dataset:
         """
@@ -179,7 +213,7 @@ class ArxivFeed(Operation, MCPTool):
             paper.set(RDF.type, SCHEMA.ScholarlyArticle)
 
             # ArXiv ID and URL
-            paper.add(URIRef("http://arxiv.org/property/id"), Literal(arxiv_id))
+            paper.add(SCHEMA.identifier, Literal(arxiv_id))
             paper.set(SCHEMA.url, URIRef(arxiv_url))
 
             # Title
