@@ -18,7 +18,8 @@ relies on arXiv's stylesheet, and is rewritten where that matters:
   shows instead of the browser's markers:
   - bullets in a <ul>: the labels go, the browser's bullets stay;
   - 1., 2., ... in order in an <ol>: the labels go, the browser numbers it (from @start);
-  - any other labels, (a), [1], an author-year bibliography: HTML has no list without markers except
+  - [1], [2], ... in order, a numeric bibliography: an <ol> likewise, even where LaTeXML wrote a <ul>;
+  - any other labels, (a), an author-year bibliography: HTML has no list without markers except
     by CSS, so the list and its items become <xsl:element name="div" namespace="http://www.w3.org/1999/xhtml">s, each label inline at the start of its item.
 
 XSLT 1.0, as lxml (libxslt) runs it. Figure URLs are resolved and rewritten by the caller: XSLT 1.0 has
@@ -77,6 +78,7 @@ no resolve-uri(), and lxml passes no node-set parameters.
     <xsl:template match="xhtml:ul[xhtml:li][not(xhtml:li[not(xhtml:*[1][contains(concat(' ', normalize-space(@class), ' '), ' ltx_tag ')])])]
                        | xhtml:ol[xhtml:li][not(xhtml:li[not(xhtml:*[1][contains(concat(' ', normalize-space(@class), ' '), ' ltx_tag ')])])]">
         <xsl:variable name="start" select="number(substring-before(normalize-space(xhtml:li[1]/xhtml:*[1]), '.'))"/>
+        <xsl:variable name="bracketed" select="number(substring-before(substring-after(normalize-space(xhtml:li[1]/xhtml:*[1]), '['), ']'))"/>
         <xsl:choose>
             <!-- bullets, which the browser draws -->
             <xsl:when test="self::xhtml:ul and not(xhtml:li[not(contains($bullets, concat('|', normalize-space(xhtml:*[1]), '|')))])">
@@ -94,6 +96,17 @@ no resolve-uri(), and lxml passes no node-set parameters.
                     </xsl:if>
                     <xsl:apply-templates select="node()" mode="unlabelled"/>
                 </xsl:copy>
+            </xsl:when>
+            <!-- [1], [2], ... in order, a numeric bibliography, whatever LaTeXML wrapped it in: an ordered list, which
+                 the browser numbers 1., 2., ... -->
+            <xsl:when test="$bracketed = $bracketed and not(xhtml:li[normalize-space(xhtml:*[1]) != concat('[', count(preceding-sibling::xhtml:li) + $bracketed, ']')])">
+                <xsl:element name="ol" namespace="http://www.w3.org/1999/xhtml">
+                    <xsl:apply-templates select="@*"/>
+                    <xsl:if test="$bracketed != 1">
+                        <xsl:attribute name="start"><xsl:value-of select="$bracketed"/></xsl:attribute>
+                    </xsl:if>
+                    <xsl:apply-templates select="node()" mode="unlabelled"/>
+                </xsl:element>
             </xsl:when>
             <!-- other labels, which only the item itself can show -->
             <xsl:otherwise>
