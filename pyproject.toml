@@ -1,18 +1,20 @@
 [project]
 name = "linkeddatahub-bots"
-version = "0.1.0"
+version = "0.2.0"
 description = "Bot implementations that push RDF data to LinkedDataHub"
 readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "Apache-2.0"}
 dependencies = [
-    "llama-index-core>=0.12.0",
-    "llama-index-llms-openai>=0.3.0",
-    "rdflib>=7.0.0",
-    "webalgebra",
+    "web-algebra>=2.0.5",
+    "rdflib>=7.6,<8",
+    "mcp>=2.3,<3",
+    "openai>=1",
     "pydantic>=2.0.0",
     "pydantic-settings>=2.0.0",
     "lxml>=5.0.0",
+    "tqdm>=4.0.0",
+    "html5lib>=1.1",
 ]
 
 [build-system]
@@ -22,10 +24,11 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# Develop against the sibling checkout; drop this to use the PyPI release
 [tool.uv.sources]
-webalgebra = { path = "../Web-Algebra", editable = true }
+web-algebra = { path = "../Web-Algebra", editable = true }
 
-[tool.uv]
-dev-dependencies = [
+[dependency-groups]
+dev = [
     "pytest>=8.0.0",
 ]
