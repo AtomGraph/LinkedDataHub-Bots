@@ -135,7 +135,7 @@ def extract_sections(html_content: str) -> list[tuple[str, etree._Element, str]]
     return sections
 
 
-# LaTeXML's inline CSS goes from a section, its meaningful declarations as Bootstrap classes; see the stylesheet
+# A section into plain semantic HTML: LaTeXML's inline CSS and own list labels go (see the stylesheet)
 CLEAN_SECTION = etree.XSLT(etree.parse(str(files("ldh_bots") / "xsl" / "arxiv-to-xhtml.xsl")))
 
 
