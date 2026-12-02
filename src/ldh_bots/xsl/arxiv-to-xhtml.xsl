@@ -11,6 +11,9 @@ relies on arXiv's stylesheet, and is rewritten where that matters:
   stylesheet applies, let a full-size table overflow onto the text after it. Sizes, paddings and
   fonts fall back to LinkedDataHub's. SVG keeps its styles, where a TikZ picture's stroke and fill live.
 - visibility:hidden (\phantom) becomes the hidden attribute.
+- A section's id (or a theorem's, a definition's...) moves to its heading: LinkedDataHub gives a heading with an id the pilcrow that links
+  to it (default.xsl, ldh:HeadingAnchor), and LaTeXML ids the <section> instead. The fragment stays the
+  same, so links to #S1 still land on the section, and the pilcrow copies the block's own URI.
 - A list whose items carry LaTeXML's own labels (<span class="ltx_tag">), which arXiv's stylesheet
   shows instead of the browser's markers:
   - bullets in a <ul>: the labels go, the browser's bullets stay;
@@ -45,6 +48,29 @@ no resolve-uri(), and lxml passes no node-set parameters.
         <xsl:if test="parent::xhtml:* and contains($declarations, ';visibility:hidden;')">
             <xsl:attribute name="hidden">hidden</xsl:attribute>
         </xsl:if>
+    </xsl:template>
+
+    <!-- a section, or a theorem, definition, acknowledgements... headed by a heading: its id goes to the
+         heading, for LinkedDataHub's pilcrow anchor -->
+    <xsl:template match="xhtml:*[self::xhtml:section or self::xhtml:div][@id][xhtml:*[1][self::xhtml:h1 or self::xhtml:h2 or self::xhtml:h3 or self::xhtml:h4 or self::xhtml:h5 or self::xhtml:h6][not(@id)]]">
+        <xsl:copy>
+            <xsl:apply-templates select="@*[not(local-name() = 'id' and namespace-uri() = '')]"/>
+            <xsl:apply-templates select="node()" mode="section-heading"/>
+        </xsl:copy>
+    </xsl:template>
+
+    <xsl:template match="node()" mode="section-heading">
+        <xsl:choose>
+            <xsl:when test="count(. | ../xhtml:*[1]) = 1">
+                <xsl:copy>
+                    <xsl:attribute name="id"><xsl:value-of select="../@id"/></xsl:attribute>
+                    <xsl:apply-templates select="@* | node()"/>
+                </xsl:copy>
+            </xsl:when>
+            <xsl:otherwise>
+                <xsl:apply-templates select="."/>
+            </xsl:otherwise>
+        </xsl:choose>
     </xsl:template>
 
     <!-- a list every item of which starts with LaTeXML's label -->
