@@ -37,6 +37,16 @@ MATHML_NS = "http://www.w3.org/1998/Math/MathML"
 USER_AGENT = "LinkedDataHub-Bots/0.2 (https://github.com/AtomGraph/LinkedDataHub-Bots)"
 HTTP_PRECONDITION_FAILED = 412
 
+# The licenses under which a paper's full text (its HTML sections and figures) may be republished with attribution:
+# CC BY, CC BY-SA and CC0, any version. Metadata, which arXiv makes available under CC0, is pushed for every paper. Not by
+# default: arXiv's non-exclusive distribution license, which licenses arXiv alone; NC, since publishing may be commercial
+# use; ND, since the HTML is restructured. --full-text-licenses widens or narrows the list.
+DEFAULT_FULL_TEXT_LICENSES = (
+    "http://creativecommons.org/licenses/by/",
+    "http://creativecommons.org/licenses/by-sa/",
+    "http://creativecommons.org/publicdomain/zero/",
+)
+
 
 def parse_date_to_arxiv_format(date_str: str) -> str:
     """Parse various date formats and convert to arXiv format (YYYYMMDDHHMM).
@@ -236,9 +246,65 @@ def add_xhtml_section(add_xhtml_block: AddXHTMLBlock, item_url: URIRef, section_
         rdflib.NORMALIZE_LITERALS = True
 
 
+def allows_full_text(license_uri, allowed: tuple[str, ...]) -> bool:
+    """Whether a paper's license is one of the allowed (prefixes of license URIs, or "any")."""
+    if "any" in allowed:
+        return True
+    if not license_uri:
+        return False
+    uri = str(license_uri).replace("https://", "http://", 1)
+    return any(uri.startswith(prefix.replace("https://", "http://", 1)) for prefix in allowed)
+
+
+def license_label(license_uri: str) -> str:
+    """"CC BY 4.0" for http://creativecommons.org/licenses/by/4.0/, "CC0 1.0" for .../publicdomain/zero/1.0/."""
+    url = urllib.parse.urlparse(str(license_uri))
+    parts = [p for p in url.path.split("/") if p]
+    if url.hostname == "arxiv.org" and parts[:2] == ["licenses", "nonexclusive-distrib"]:
+        return "arXiv non-exclusive distribution license"
+    if url.hostname != "creativecommons.org":
+        return str(license_uri)
+    if len(parts) >= 3 and parts[0] == "licenses":
+        return f"CC {parts[1].upper()} {parts[2]}"
+    if len(parts) >= 3 and parts[:2] == ["publicdomain", "zero"]:
+        return f"CC0 {parts[2]}"
+    return str(license_uri)
+
+
+def attribution_section(paper_graph: rdflib.Graph, paper: URIRef) -> etree._Element:
+    """The attribution CC licenses require: title, authors, source, license, and that the text was changed."""
+    E = lambda tag, *children, **attrs: _element(tag, children, attrs)
+    title = str(paper_graph.value(paper, SCHEMA.headline) or paper_graph.value(paper, SCHEMA.name))
+    credit = paper_graph.value(paper, SCHEMA.creditText)
+    arxiv_id = str(paper_graph.value(paper, SCHEMA.identifier))
+    source = str(paper_graph.value(paper, SCHEMA.url) or f"https://arxiv.org/abs/{arxiv_id}")
+    license_uri = str(paper_graph.value(paper, SCHEMA.license))
+    return E("section",
+             E("p",
+               E("em", title), f" by {credit}. " if credit else ". ",
+               "Originally published on arXiv as ", E("a", f"arXiv:{arxiv_id}", href=source),
+               " under the ", E("a", license_label(license_uri), href=license_uri), " license. ",
+               "Converted from arXiv's HTML version: inline styles, list markup and figure locations were changed."),
+             id="source")
+
+
+def _element(tag: str, children, attrs: dict) -> etree._Element:
+    el = etree.Element(f"{{{XHTML_NS}}}{tag}", nsmap={None: XHTML_NS}, attrib=attrs)
+    for child in children:
+        if isinstance(child, str):
+            if len(el):
+                el[-1].tail = (el[-1].tail or "") + child
+            else:
+                el.text = (el.text or "") + child
+        else:
+            el.append(child)
+    return el
+
+
 def push_paper(paper_graph: rdflib.Graph, container_url: URIRef, create_item: CreateItem,
                post: POST, add_xhtml_block: AddXHTMLBlock, add_file: AddFile,
-               with_sections: bool, upload_images: bool) -> bool:
+               with_sections: bool, upload_images: bool,
+               full_text_licenses: tuple[str, ...] = DEFAULT_FULL_TEXT_LICENSES) -> bool:
     """Create an item for one paper, POST its metadata, and append its HTML sections.
 
     Returns True if the paper was pushed, False if it was skipped.
@@ -294,6 +360,12 @@ def push_paper(paper_graph: rdflib.Graph, container_url: URIRef, create_item: Cr
     if not with_sections:
         return True
 
+    license_uri = paper_graph.value(paper_node, SCHEMA.license)
+    if not allows_full_text(license_uri, full_text_licenses):
+        print(f"    Metadata only: {license_label(license_uri) if license_uri else 'no license'} "
+              f"does not allow republishing the full text")
+        return True
+
     fetched = fetch_arxiv_html(str(arxiv_id))
     if not fetched:
         print("    No HTML version on arxiv.org")
@@ -308,6 +380,14 @@ def push_paper(paper_graph: rdflib.Graph, container_url: URIRef, create_item: Cr
     rewrite_figures(sections, figures, uploaded)
     if figures:
         print(f"    Figures: {len(uploaded)}/{len(set(figures.values()))} uploaded")
+
+    # the attribution the license requires, first
+    try:
+        add_xhtml_section(add_xhtml_block, item_url, "source", attribution_section(paper_graph, paper_node),
+                          "Source and license")
+    except (WriteRefusedError, urllib.error.URLError) as e:
+        print(f"    Error adding the attribution, sections not added: {e}")
+        return True
 
     added = 0
     for section_id, section_elem, section_title in sections:
@@ -353,6 +433,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--to-date", help="Papers submitted up to this date (same formats; oai default: today)")
     parser.add_argument("--no-sections", action="store_true",
                         help="Push metadata only, without the sections of the paper's HTML version")
+    parser.add_argument("--full-text-licenses", default=",".join(DEFAULT_FULL_TEXT_LICENSES),
+                        help="Comma-separated license URI prefixes under which a paper's sections and figures are pushed; "
+                             "other papers get metadata only. Default: CC BY, CC BY-SA and CC0. 'any' pushes every "
+                             "paper's full text, for a private instance")
     parser.add_argument("--no-images", action="store_true",
                         help="Link figures to arxiv.org instead of uploading them into LinkedDataHub")
     args = parser.parse_args()
@@ -418,7 +502,8 @@ def main() -> int:
     pushed = 0
     for paper_graph in tqdm(paper_graphs, desc="Papers", unit="paper"):
         if push_paper(paper_graph, container_url, create_item, post, add_xhtml_block, add_file,
-                      not args.no_sections, not args.no_images):
+                      not args.no_sections, not args.no_images,
+                      tuple(p.strip() for p in args.full_text_licenses.split(",") if p.strip())):
             pushed += 1
 
     print(f"\nDone: pushed {pushed} of {len(paper_graphs)} papers.")

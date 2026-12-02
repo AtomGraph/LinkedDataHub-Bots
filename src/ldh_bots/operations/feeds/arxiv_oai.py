@@ -173,6 +173,10 @@ class ArxivOAIFeed(Operation, MCPTool):
             author.set(RDF.type, SCHEMA.Person)
             author.set(SCHEMA.name, Literal(name))
             p.add(SCHEMA.author, author.identifier)
+        if paper["authors"]:
+            # schema:author is a set, so the authors' order lives here, as the credit an attribution needs
+            names = paper["authors"]
+            p.set(SCHEMA.creditText, Literal(names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]))
         if paper["created"]:
             p.set(SCHEMA.datePublished, Literal(paper["created"], datatype=XSD.date))
         if paper["updated"]:
