@@ -1,5 +1,8 @@
 # LinkedDataHub-Bots
 
+> [!WARNING]
+> **Deprecated.** The ArXiv harvester moved to [LinkedDataHub-Apps](https://github.com/AtomGraph/LinkedDataHub-Apps) as the Papers app, [`papers/`](https://github.com/AtomGraph/LinkedDataHub-Apps/tree/develop/papers) (AtomGraph/LinkedDataHub-Apps#87), and is deployed onto [papers.linkeddatahub.com](https://papers.linkeddatahub.com/) by [linkeddatahub.com](https://github.com/AtomGraph/linkeddatahub.com)'s `papers/Makefile`. This repository is kept for its history and is no longer maintained.
+
 Bot implementations that fetch academic papers from ArXiv and push them as enriched RDF data to LinkedDataHub using Web-Algebra operations.
 
 ## Installation

@@ -2,6 +2,10 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Deprecated
+
+This repository is deprecated: the ArXiv harvester lives on in `../LinkedDataHub-Apps/papers/` (`harvest/`, `harvest.sh`, `install.sh`), deployed by `../linkeddatahub.com/papers/Makefile`. Make changes there, not here.
+
 ## Project Overview
 
 LinkedDataHub-Bots is a Python library that implements Web-Algebra operations for automated ingestion of academic papers and content into LinkedDataHub. The project focuses on fetching research papers from ArXiv, enriching them with AI-powered entity extraction and knowledge base reconciliation, and publishing structured RDF content to LinkedDataHub instances.
