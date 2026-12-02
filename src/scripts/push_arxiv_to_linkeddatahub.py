@@ -27,6 +27,7 @@ from ldh_bots.operations.feeds.arxiv import ArxivFeed
 from ldh_bots.operations.feeds.arxiv_oai import ArxivOAIFeed
 from web_algebra.operations.linkeddatahub.create_item import CreateItem
 from web_algebra.operations.linkeddatahub.content.add_xhtml_block import AddXHTMLBlock
+from web_algebra.operations.linkeddatahub.content.add_object_block import AddObjectBlock
 from web_algebra.operations.linkeddatahub.add_file import AddFile
 from web_algebra.operations.linked_data.post import POST
 from web_algebra.exceptions import WriteRefusedError
@@ -381,12 +382,15 @@ def push_paper(paper_graph: rdflib.Graph, container_url: URIRef, create_item: Cr
     if figures:
         print(f"    Figures: {len(uploaded)}/{len(set(figures.values()))} uploaded")
 
-    # the attribution the license requires, first
+    # the paper's metadata first, as an object block showing <item#this>: the same description a metadata-only item
+    # shows, kept in sync with the data instead of written out again; then the attribution the license requires
     try:
+        AddObjectBlock(settings=add_xhtml_block.settings).execute(item_url, paper_node,
+                                                                   fragment=Literal("metadata", datatype=XSD.string))
         add_xhtml_section(add_xhtml_block, item_url, "source", attribution_section(paper_graph, paper_node),
                           "Source and license")
     except (WriteRefusedError, urllib.error.URLError) as e:
-        print(f"    Error adding the attribution, sections not added: {e}")
+        print(f"    Error adding the metadata or attribution block, sections not added: {e}")
         return True
 
     added = 0
